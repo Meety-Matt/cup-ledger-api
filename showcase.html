@@ -5,18 +5,29 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cup Ledger: League Champions</title>
 <style>
+*{box-sizing:border-box}
 body{margin:0;background:#0b1220;color:#e6edf7;font:16px/1.5 system-ui,"Segoe UI",Arial,sans-serif}
 header{padding:36px 24px;background:#0a1a33;border-bottom:4px solid #3b82f6}
 h1{margin:0;font-size:28px}
 .sub{margin:6px 0 0;color:#7dd3fc}
 main{max-width:960px;margin:0 auto;padding:24px}
-.card{background:#131c2e;border:1px solid #22304a;border-radius:10px;padding:18px 22px;margin:14px 0}
+#status{color:#9fb0c8;margin:0 0 8px}
+.card{background:#131c2e;border:1px solid #22304a;border-radius:10px;padding:18px 22px;margin:14px 0;cursor:pointer;transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease}
+.card:hover,.card:focus-visible{transform:scale(1.03);border-color:#3b82f6;box-shadow:0 8px 24px rgba(59,130,246,.25);outline:none}
 .season{font-size:13px;color:#7dd3fc;font-weight:700;letter-spacing:.04em}
-.team{font-size:20px;font-weight:700;margin:4px 0}
-.meta{color:#9fb0c8;font-size:14px}
-.note{margin-top:8px;font-style:italic;color:#cfe8ff}
-.badge{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:5px;background:#3b82f6;color:#fff;font-size:12px;vertical-align:middle}
-#status{color:#9fb0c8}
+.team{font-size:22px;font-weight:700;margin:2px 0}
+.manager{color:#9fb0c8;font-size:15px}
+.hint{margin-top:6px;font-size:12px;color:#6b7fa0}
+.details{margin-top:14px;padding-top:12px;border-top:1px solid #22304a;display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;font-size:15px}
+.details[hidden]{display:none}
+.details dt{color:#7dd3fc}
+.details dd{margin:0}
+.notes{grid-column:1 / -1;font-style:italic;color:#cfe8ff;margin:4px 0 0}
+.badge{display:inline-block;padding:1px 8px;border-radius:5px;background:#3b82f6;color:#fff;font-size:12px;vertical-align:middle;margin-left:8px}
+@media (prefers-reduced-motion: reduce){
+  .card{transition:none}
+  .card:hover,.card:focus-visible{transform:none}
+}
 </style>
 </head>
 <body>
@@ -39,26 +50,58 @@ function el(tag, cls, text) {
   return e;
 }
 
+function detailRow(dl, label, value) {
+  dl.append(el('dt', null, label), el('dd', null, value));
+}
+
+function makeCard(c) {
+  const card = el('div', 'card');
+  card.setAttribute('role', 'button');
+  card.setAttribute('tabindex', '0');
+  card.setAttribute('aria-expanded', 'false');
+
+  // Front of the card: season, team, manager
+  card.append(el('div', 'season', 'SEASON ' + c.season));
+  const team = el('div', 'team', c.teamName);
+  if (c.plaqueEngraved) team.append(el('span', 'badge', 'Plaque'));
+  card.append(team);
+  card.append(el('div', 'manager', c.manager));
+  card.append(el('div', 'hint', 'Click for details'));
+
+  // Back of the card: hidden until clicked
+  const details = el('div', 'details');
+  details.hidden = true;
+  const dl = el('dl', null);
+  dl.style.display = 'contents';
+  if (c.record) detailRow(dl, 'Record', c.record);
+  if (c.pointsFor != null) detailRow(dl, 'Points for', c.pointsFor.toFixed(2));
+  if (c.runnerUp) detailRow(dl, 'Runner-up', c.runnerUp);
+  detailRow(dl, 'Plaque', c.plaqueEngraved ? 'Engraved' : 'Not yet engraved');
+  details.append(dl);
+  if (c.notes) details.append(el('p', 'notes', c.notes));
+  card.append(details);
+
+  function toggle() {
+    const open = details.hidden;
+    details.hidden = !open;
+    card.setAttribute('aria-expanded', String(open));
+    card.querySelector('.hint').textContent = open ? 'Click to hide' : 'Click for details';
+  }
+  card.addEventListener('click', toggle);
+  card.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggle();
+    }
+  });
+  return card;
+}
+
 fetch('/api/public/champions')
   .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
   .then(rows => {
     status.textContent = rows.length + ' champions';
-    rows.forEach(c => {
-      const card = el('div', 'card');
-      card.append(el('div', 'season', 'SEASON ' + c.season));
-      const team = el('div', 'team', c.teamName);
-      if (c.plaqueEngraved) team.append(el('span', 'badge', 'Plaque engraved'));
-      card.append(team);
-      const meta = [
-        c.manager,
-        c.record,
-        c.pointsFor != null ? c.pointsFor.toFixed(2) + ' pts' : null,
-        c.runnerUp ? 'Runner-up: ' + c.runnerUp : null
-      ].filter(Boolean).join('  |  ');
-      card.append(el('div', 'meta', meta));
-      if (c.notes) card.append(el('div', 'note', c.notes));
-      list.append(card);
-    });
+    rows.forEach(c => list.append(makeCard(c)));
   })
   .catch(err => { status.textContent = 'Could not load champions (' + err.message + ').'; });
 </script>
