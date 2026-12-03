@@ -3,22 +3,25 @@
 Tracks the champion of each season of our Sleeper fantasy league.
 All routes require an API key in the `x-api-key` request header.
 """
-from azure.monitor.opentelemetry import configure_azure_monitor
-configure_azure_monitor()
-
 import hmac
 import json
 import logging
 import os
+from datetime import datetime, timezone
 from functools import wraps
 
 import azure.functions as func
+from azure.identity import DefaultAzureCredential
+from azure.keyvault.secrets import SecretClient
 
 from repository import build_seeded_repository
 from validation import validate_champion
-from azure.identity import DefaultAzureCredential
-from azure.keyvault.secrets import SecretClient
-from datetime import datetime, timezone
+
+# Telemetry only runs when the Application Insights connection string is set,
+# so local runs start without it. Azure has the setting, so it still runs there.
+if os.environ.get("APPLICATIONINSIGHTS_CONNECTION_STRING"):
+    from azure.monitor.opentelemetry import configure_azure_monitor
+    configure_azure_monitor()
 
 app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
 repo = build_seeded_repository()
@@ -169,3 +172,28 @@ def validate_champions(req: func.HttpRequest) -> func.HttpResponse:
         "validatedAt": datetime.now(timezone.utc).isoformat(),
         "rule": "needsReview is true when pointsFor or record is missing",
     })
+
+PUBLIC_FIELDS = ("season", "manager", "teamName", "record", "pointsFor",
+                 "runnerUp", "plaqueEngraved", "notes")
+SHOWCASE_HTML = open(os.path.join(os.path.dirname(__file__), "showcase.html"),
+                     encoding="utf-8").read()
+
+
+# ---------- public showcase (no API key, GET only) ----------
+
+@app.route(route="public/champions", methods=["GET"])
+def public_champions(req: func.HttpRequest) -> func.HttpResponse:
+    rows = [{f: c.get(f) for f in PUBLIC_FIELDS} for c in repo.list()]
+    return func.HttpResponse(
+        json.dumps(rows), status_code=200, mimetype="application/json",
+        headers={"Cache-Control": "public, max-age=60",
+                 "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@app.route(route="showcase", methods=["GET"])
+def showcase(req: func.HttpRequest) -> func.HttpResponse:
+    return func.HttpResponse(
+        SHOWCASE_HTML, status_code=200, mimetype="text/html",
+        headers={"X-Content-Type-Options": "nosniff"},
+    )

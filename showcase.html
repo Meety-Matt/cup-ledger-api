@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cup Ledger: League Champions</title>
+<style>
+body{margin:0;background:#0b1220;color:#e6edf7;font:16px/1.5 system-ui,"Segoe UI",Arial,sans-serif}
+header{padding:36px 24px;background:#0a1a33;border-bottom:4px solid #3b82f6}
+h1{margin:0;font-size:28px}
+.sub{margin:6px 0 0;color:#7dd3fc}
+main{max-width:960px;margin:0 auto;padding:24px}
+.card{background:#131c2e;border:1px solid #22304a;border-radius:10px;padding:18px 22px;margin:14px 0}
+.season{font-size:13px;color:#7dd3fc;font-weight:700;letter-spacing:.04em}
+.team{font-size:20px;font-weight:700;margin:4px 0}
+.meta{color:#9fb0c8;font-size:14px}
+.note{margin-top:8px;font-style:italic;color:#cfe8ff}
+.badge{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:5px;background:#3b82f6;color:#fff;font-size:12px;vertical-align:middle}
+#status{color:#9fb0c8}
+</style>
+</head>
+<body>
+<header>
+  <h1>Cup Ledger: League Champions</h1>
+  <p class="sub">Read-only view of every season's champion</p>
+</header>
+<main>
+  <p id="status">Loading champions...</p>
+  <div id="list"></div>
+</main>
+<script>
+const list = document.getElementById('list');
+const status = document.getElementById('status');
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+fetch('/api/public/champions')
+  .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+  .then(rows => {
+    status.textContent = rows.length + ' champions';
+    rows.forEach(c => {
+      const card = el('div', 'card');
+      card.append(el('div', 'season', 'SEASON ' + c.season));
+      const team = el('div', 'team', c.teamName);
+      if (c.plaqueEngraved) team.append(el('span', 'badge', 'Plaque engraved'));
+      card.append(team);
+      const meta = [
+        c.manager,
+        c.record,
+        c.pointsFor != null ? c.pointsFor.toFixed(2) + ' pts' : null,
+        c.runnerUp ? 'Runner-up: ' + c.runnerUp : null
+      ].filter(Boolean).join('  |  ');
+      card.append(el('div', 'meta', meta));
+      if (c.notes) card.append(el('div', 'note', c.notes));
+      list.append(card);
+    });
+  })
+  .catch(err => { status.textContent = 'Could not load champions (' + err.message + ').'; });
+</script>
+</body>
+</html>
